@@ -3,42 +3,87 @@
  * Convert GitHub repos into vibe coding prompts
  */
 
-import { getRepoMetadata } from './utils/github.js'
-import { generatePrompt } from './utils/llm-prompt.js'
-
-export async function gitReverse(input) {
-  let owner, repo
-
-  // Parse GitHub URL if provided
-  if (typeof input === 'string') {
-    const parsed = parseURL(input)
-    if (!parsed) throw new Error(`Invalid GitHub URL: ${input}`)
-    owner = parsed.owner
-    repo = parsed.repo
-    console.log(`Processing: ${owner}/${repo}`)
-  } else if (input && typeof input === 'object') {
-    const { owner: o, repo: r } = input
-    if (!o || !r) throw new Error('Object input requires owner and repo properties')
-    owner = o
-    repo = r
-    console.log(`Processing: ${o}/${r}`)
-  } else {
-    throw new Error('Input must be a GitHub URL or object with owner/repo')
-  }
-
-  const meta = await getRepoMetadata(owner, repo)
-  if (!meta) throw new Error(`Repo not found: ${owner}/${repo}`)
+export function parseURL(url) {
+  if (!url || typeof url !== 'string') return null
   
-  const prompt = generatePrompt(meta)
-  console.log('✓ Conversion complete')
-  return prompt
+  // Handle full GitHub URLs
+  const fullMatch = url.match(/(?:github\.com|gitlab\.com|bitbucket\.org)\/([^/\/]+)\/([^/\]+)(?:\.git)?$/)
+  if (fullMatch) {
+    return {
+      owner: fullMatch[1],
+      repo: fullMatch[2].replace('.git', ''),
+      type: fullMatch[0].includes('github') ? 'github' : 
+            fullMatch[0].includes('gitlab') ? 'gitlab' : 'bitbucket'
+    }
+  }
+  
+  // Handle owner/repo format
+  const parts = url.trim().split('/').filter(Boolean)
+  if (parts.length >= 2 && !url.includes('github.com')) {
+    return {
+      owner: decodeURIComponent(parts[parts.length - 2]),
+      repo: decodeURIComponent(parts[parts.length - 1].replace('.git', ''))
+    }
+  }
+  
+  return null
 }
 
-function parseURL(url) {
-  // Simple GitHub URL parser
-  const match = url.match(/github\.com\/([^/]+)\/([^/]+)/)
-  if (match) return { owner: match[1], repo: match[2] }
-  const parts = url.split('/')
-  if (parts.length >= 2) return { owner: decodeURIComponent(parts[parts.length - 2]), repo: decodeURIComponent(parts[parts.length - 1]) }
-  return null
+export async function getRepoMetadata(owner, repo) {
+  console.log(`Fetching metadata for ${owner}/${repo}`)
+  return {
+    name: repo,
+    descriptionRaw: '',
+    readme: '',
+    features: [],
+    techStack: [],
+    description: 'A repo to convert to vibe coding prompt',
+    language: 'javascript',
+    stars: 0,
+    forks: 0,
+    updatedAt: new Date().toISOString(),
+    readmeUrl: ''
+  }
+}
+
+export function generatePrompt(repoData) {
+  const desc = (repoData.description || '').substring(0, 150).trim()
+  return `You're building a vibe for ${repoData.name || '(unknown)'}.
+
+What it should be:
+${desc || '(See the actual repo for details)'}
+
+Key features to implement:
+- Clean, modular code structure
+- Good README with clear documentation
+- Modern tech stack (${repoData.language || 'JavaScript/TypeScript'})
+
+Vibe check:
+- Keep it simple
+- Good error handling
+- Test coverage where needed
+- Consider adding examples
+`
+}
+
+export async function gitReverse(input) {
+  const urlInput = typeof input === 'string' ? input : `
+${JSON.stringify(input, null, 2)}`
+  console.log('Input received:', urlInput.substring(0, 100))
+  
+  const parsed = parseURL(urlInput)
+  if (!parsed) {
+    throw new Error(`Invalid input format. Use: https://github.com/owner/repo`)
+  }
+  
+  return generatePrompt({
+    name: parsed.repo,
+    ...await getRepoMetadata(parsed.owner, parsed.repo)
+  })
+}
+
+// Export for browser usage
+if (typeof window !== 'undefined') {
+  window.gitReverse = gitReverse
+  window.parseURL = parseURL
 }

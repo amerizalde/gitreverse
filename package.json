@@ -1,7 +1,0 @@
-{
-  "name": "gitreverse",
-  "description": "Repository to Prompt - Convert GitHub repos into vibe coding prompts",
-  "version": "0.1.0",
-  "main": "index.mjs",
-  "engines": { "node": ">=16.0.0" }
-}
